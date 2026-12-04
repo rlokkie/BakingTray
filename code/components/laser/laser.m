@@ -19,6 +19,8 @@ classdef (Abstract) laser < BakingTray.asyncSerial
 % Overhauled to handle async serial writes with serialport interface. Refactored.
 % Rob Campbell - SWC 2027
 
+%TODO FIX pollSerial(obj)
+
 
 
     properties
@@ -44,7 +46,8 @@ classdef (Abstract) laser < BakingTray.asyncSerial
         beamName = '' % This string must correspond to the beam name in ScanImage. This is the string in the widget toolbar.
                       % The beamName property is only necessary if there are multiple beams in the system. This property
                       % needs to be set via the component settings file as it will differ between rigs.
-
+        hasSecondaryShutter=false %If true a laser with multiple output shutters (e.g. a Chameleon Discovery NX) 
+                                  % can be controlled separately.
         % The following is used for optional Pockels cell control. An external device
         % may be connected to Pockels cell power to turn the mains power on and off
         % with the laser
@@ -76,6 +79,10 @@ classdef (Abstract) laser < BakingTray.asyncSerial
     properties (SetObservable, AbortSet)
         isLaserOn=false          % Must be updated by turnOn, turnOff, and isPoweredOn
         isLaserShutterOpen=false % True if open. Must be updated by closeShutter, openShutter, and isShutterOpen
+        
+        isSecondaryLaserShutterOpen=false % True if open. Must be updated by 
+                                          % closeSecondaryShutter,openSecondaryShutter, and isSecondaryShutterOpen
+        
         isLaserConnected=false   % Set by isControllerConnected
         currentPower_mW = 0      % Last read output power in mW. Must be updated by readPower (and the poller)
         currentPumpPower_mW = 0  % Last read pump power in mW. Not all lasers have this. Not critical.
@@ -802,6 +809,8 @@ classdef (Abstract) laser < BakingTray.asyncSerial
                 obj.readPower;
                 obj.readWavelength;
                 obj.isModeLocked;
+                %if obj.hasSecondaryShutter
+                %   obj.isSecondaryShutterOpen;
             catch
                 fprintf('laser.pollSerial failed to execute all laser status reads\n')
             end
@@ -884,6 +893,32 @@ classdef (Abstract) laser < BakingTray.asyncSerial
 
             obj.readWavelength;
         end % readWavelengthDuringTuning
+
+        %%
+        % Methods associated with a secondary shutter, if present
+
+        function openSecondaryShutter(obj)
+            if obj.hasSecondaryShutter
+                success = openSecondaryShutter(obj);
+            %else
+            %    fprintf('Laser does not have a secondary shutter')
+            end
+        end
+
+
+        function closeSecondaryShutter(obj)
+            if obj.hasSecondaryShutter
+                success = closeSecondaryShutter(obj);
+            end
+        end
+
+
+        function isSecondaryShutterOpen(obj)
+            if obj.hasSecondaryShutter
+                secondaryShutterState = isSecondaryShutterOpen(obj);
+            end
+        end
+
 
     end %close methods
 

@@ -1,5 +1,5 @@
 classdef laser_view < BakingTray.gui.child_view
-
+%TODO add a bunch of if statements to not create a secondary shutter if it isn't available.
 
     properties
         statusPanel
@@ -12,9 +12,12 @@ classdef laser_view < BakingTray.gui.child_view
         connectionIndicator
         connectionText
         laserPowerText
+        secondaryShutterIndicator
+        secondaryShutterText
 
         buttonOnOff
         buttonShutter
+        buttonSecondaryShutter
         editWavelength
         currentWavelengthText
     end
@@ -53,7 +56,7 @@ classdef laser_view < BakingTray.gui.child_view
 
             %Resize the figure window
             pos=get(obj.hFig, 'Position');
-            pos(3:4)=[220,250]; %Set the window size
+            pos(3:4)=[220,280]; %Set the window size
             if isempty(obj.model.laser.friendlyName)
                 set(obj.hFig, 'Position',pos, 'Name', 'Laser Control')
             else
@@ -69,9 +72,11 @@ classdef laser_view < BakingTray.gui.child_view
             obj.listeners{5}=addlistener(obj.model.laser, 'isLaserConnected','PostSet', @obj.updateGUI);
             obj.listeners{6}=addlistener(obj.model.laser, 'isLaserOn','PostSet', @obj.updateGUI);
             obj.listeners{7}=addlistener(obj.model.laser, 'currentWavelength','PostSet', @obj.updateCurrentWavelength);
+            %TODO check if listener{8} is good to use.
+            obj.listeners{8}=addlistener(obj.model.laser, 'isSecondaryLaserShutterOpen','PostSet',@obj.updateGUI);
 
             %Disable potentially dangerous operations during acquisition
-            obj.listeners{8}=addlistener(obj.model, 'acquisitionInProgress', 'PostSet', @obj.updateAcqMode);
+            obj.listeners{9}=addlistener(obj.model, 'acquisitionInProgress', 'PostSet', @obj.updateAcqMode);
 
 
 
@@ -86,21 +91,25 @@ classdef laser_view < BakingTray.gui.child_view
             obj.shutterText = obj.makeTextLabel(obj.statusPanel,[0, 89, 110 20],'Shutter Closed');
             set(obj.shutterText, 'HorizontalAlignment', 'Right');
 
-            obj.modelockIndicator = obj.makeRectangle(obj.statusPanel,[indicatorsLeftPos,70]);
-            obj.modelockText = obj.makeTextLabel(obj.statusPanel,[0, 69, 110 20],'Modelock: NO');
+            obj.secondaryShutterIndicator = obj.makeRectangle(obj.statusPanel, [indicatorsLeftPos,70]);
+            obj.secondaryShutterText = obj.makeTextLabel(obj.statusPanel,[0,69,110,20],'2nd Shutter Closed');
+            set(obj.secondaryShutterText,'HorizontalAlignment', 'Right');
+
+            obj.modelockIndicator = obj.makeRectangle(obj.statusPanel,[indicatorsLeftPos,50]);
+            obj.modelockText = obj.makeTextLabel(obj.statusPanel,[0, 49, 110 20],'Modelock: NO');
             set(obj.modelockText, 'HorizontalAlignment', 'Right')
 
-            obj.connectionIndicator = obj.makeRectangle(obj.statusPanel,[indicatorsLeftPos,50]);
-            obj.connectionText = obj.makeTextLabel(obj.statusPanel,[0, 49, 110 20],'Connected: NO');
+            obj.connectionIndicator = obj.makeRectangle(obj.statusPanel,[indicatorsLeftPos,30]);
+            obj.connectionText = obj.makeTextLabel(obj.statusPanel,[0, 29, 110 20],'Connected: NO');
             set(obj.connectionText, 'HorizontalAlignment', 'Right');
 
             % The text that reports the current laser power
-            obj.laserPowerText = obj.makeTextLabel(obj.statusPanel,[0, 29, 180 20],'Output Power: 0 mW');
+            obj.laserPowerText = obj.makeTextLabel(obj.statusPanel,[0, 09, 180 20],'Output Power: 0 mW');
 
             % Buttons
             obj.buttonOnOff=uicontrol(...
                 'Parent', obj.hFig, ...
-                'Position', [10, 220, 75, 25], ...
+                'Position', [10, 250, 75, 25], ...
                 'FontSize', obj.fSize, ...
                 'FontWeight', 'bold', ...
                 'String', 'Turn On', ...
@@ -108,12 +117,21 @@ classdef laser_view < BakingTray.gui.child_view
 
             obj.buttonShutter=uicontrol(...
                 'Parent', obj.hFig, ...
-                'Position', [100, 220, 100, 25], ...
+                'Position', [100, 250, 100, 25], ...
                 'FontSize', obj.fSize, ...
                 'FontWeight', 'bold', ...
                 'String', 'Open Shutter', ...
                 'Callback', @obj.shutterButtonCallBack);
 
+            obj.buttonSecondaryShutter=uicontrol(...
+                'Parent', obj.hFig, ...
+                'Position', [85, 220, 115, 25], ...
+                'FontSize', obj.fSize, ...
+                'FontWeight', 'bold', ...
+                'String', 'Open 2nd Shutter', ...
+                'Callback', @obj.secondaryShutterButtonCallBack);
+            
+            )
 
             % - - - - - - - - -
             % Wavelength
@@ -284,6 +302,28 @@ classdef laser_view < BakingTray.gui.child_view
             end
         end %updateShutterElements
 
+        function secondaryShutterButtonCallBack(obj,~,~)
+            if obj.model.laser.isSecondaryLaserShutterOpen==true
+                obj.model.laser.closeSecondaryShutter;
+            elseif obj.model.laser.isSecondaryLaserShutterOpen==false
+                obj.model.laser.openSecondaryShutter;
+            end
+        end
+
+
+        function updateSecondaryShutterElements(obj,~,~)
+            if obj.model.laser.isSecondaryLaserShutterOpen==true
+                set(obj.buttonSecondaryShutter, 'String', 'Close 2nd Shutter')
+                set(obj.secondaryShutterText, 'String', 'Fixed Shutter Opened')
+                set(obj.secondaryShutterIndicator, 'FaceColor', 'g')
+            elseif obj.model.laser.isSecondaryLaserShutterOpen==false
+                set(obj.buttonSecondaryShutter, 'String', 'Open 2nd Shutter')
+                set(obj.secondaryShutterText, 'String', 'Fixed Shutter Closed')
+                set(obj.secondaryShutterIndicator, 'FaceColor', 'r')
+            end
+        end %updateSecondaryShutterElements
+
+
 
         function updateModeLockElements(obj,~,~)
             if obj.model.laser.isLaserModeLocked==true
@@ -340,6 +380,7 @@ classdef laser_view < BakingTray.gui.child_view
 
         function updateGUI(obj,~,~)
             obj.updateShutterElements;
+            obj.updateSecondaryShutterElements;
             obj.updateModeLockElements;
             obj.updateLaserConnectedElements;
             obj.updateLaserOnElements;
@@ -351,8 +392,10 @@ classdef laser_view < BakingTray.gui.child_view
             if obj.model.acquisitionInProgress
                 obj.buttonShutter.Enable='off';
                 obj.buttonOnOff.Enable='off';
+                obj.buttonSecondaryShutter.Enable='off';
             else
                 obj.buttonShutter.Enable='on';
+                obj.buttonSecondaryShutter='on';
                 obj.buttonOnOff.Enable='on';
             end
         end %updateAcqMode

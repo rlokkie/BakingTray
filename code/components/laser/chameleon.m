@@ -47,11 +47,12 @@ classdef chameleon < laser & loghandler
 
        % Chameleon serial queries — single-sourced so each string appears once. These
        % are the queries issued by the status poll (see pollSerial).
-       CMD_QUERY_SHUTTER    = '?S'    % shutter state (1 = open)
-       CMD_QUERY_POWERSTATE = '?L'    % laser on/off state (1 = on)
-       CMD_QUERY_POWER      = '?UF'   % output power in mW
-       CMD_QUERY_WAVELENGTH = '?VW'   % current wavelength in nm
-       CMD_QUERY_MODELOCK   = '?MDLK' % modelock state (1 = modelocked, 2 = CW, 0 = off)
+       CMD_QUERY_SHUTTER        = '?S'      % shutter state (1 = open)
+       CMD_QUERY_SECONDSHUTTER  = '?SFIXED' % secondary shutter state (1 = open)
+       CMD_QUERY_POWERSTATE     = '?L'      % laser on/off state (1 = on)
+       CMD_QUERY_POWER          = '?UF'     % output power in mW
+       CMD_QUERY_WAVELENGTH     = '?VW'     % current wavelength in nm
+       CMD_QUERY_MODELOCK       = '?MDLK'   % modelock state (1 = modelocked, 2 = CW, 0 = off)
     end % close properties
 
     methods
@@ -388,10 +389,63 @@ classdef chameleon < laser & loghandler
                 shutterState=[];
                 return
             end
-            obj.handleShutterReply(reply);
+            obj.handleShutterReply(reply,1);
             shutterState=obj.isLaserShutterOpen;
         end % isShutterOpen
 
+        
+        function success = openSecondaryShutter(obj)
+            if ~obj.hasSecondaryShutter()
+                 fprintf('No secondary shutter available\n')
+            end
+            obj.pausePolling
+            c = onCleanup(@() obj.resumePolling);
+
+            success=obj.sendAndReceiveSerial('SFIXED=1');
+            pause(0.75) %Because it takes the laser about a second to register the change
+            if success
+                obj.isSecondaryLaserShutterOpen=true;
+            end 
+
+            % Add this here just in case the turn off/turn on commands behaved weirdly and the Pockels cells is off
+            obj.switchPockelsCell %Gate Pockels mains power
+        end %openSecondaryShutter
+
+        function success = closeSecondaryShutter(obj)
+            if ~obj.hasSecondaryShutter()
+                fprintf('No secondary shutter available \n')
+            end
+            obj.pausePolling
+            c = onCleanup(@() obj.resumePolling);
+
+            success=obj.sendAndReceiveSerial('SFIXED=0');
+            pause(0.75) %Because it takes the laser about a second to register the change
+            if success
+                obj.isSecondaryLaserShutterOpen=false;
+            end 
+
+            % Add this here just in case the turn off/turn on commands behaved weirdly and the Pockels cells is off
+            obj.switchPockelsCell %Gate Pockels mains power
+        end %closeSecondaryShutter
+
+        function [secondaryShutterState,success] = isSecondaryShutterOpen(obj)
+            % chameleon.isSecondaryShutterOpen
+            %
+            % Purpose
+            % Return true if the shutter is open (?SFIXED query returns 1). Returns empty on
+            % a failed read.
+            %
+            % Note: for detailed documentation see laser.isShutterOpen
+
+            [success,reply]=obj.sendAndReceiveSerial(obj.CMD_QUERY_SECONDARYSHUTTER);
+            if ~success
+                secondaryShutterState=[];
+                return
+            end
+            obj.handleShutterReply(reply,2)
+            secondaryShutterState=obj.isSecondaryLaserShutterOpen;
+        end % isSecondaryShutterOpen
+        
         function handleShutterReply(obj,reply)
             % chameleon.handleShutterReply
             %
@@ -402,10 +456,12 @@ classdef chameleon < laser & loghandler
             %
             % Inputs
             % reply - the raw reply string from the laser
-
-            obj.isLaserShutterOpen = str2double(reply); %if open the command returns 1
+            if strcmp(reply, obj.CMD_QUERY_SHUTTER)
+                obj.isLaserShutterOpen = str2double(reply); %if open the command returns 1
+            elseif strcmp(reply, obj.CMD_QUERY_SECONDSHUTTER)
+                obj.isSecondaryLaserShutterOpen = str2double(reply);
+            end
         end % handleShutterReply
-
 
         function wavelength = readWavelength(obj)
             % chameleon.readWavelength
@@ -636,11 +692,13 @@ classdef chameleon < laser & loghandler
                 return
             end
 
-            obj.enqueueRead(obj.CMD_QUERY_SHUTTER,    @obj.handleShutterReply);
-            obj.enqueueRead(obj.CMD_QUERY_POWERSTATE, @obj.handlePowerStateReply);
-            obj.enqueueRead(obj.CMD_QUERY_POWER,      @obj.handlePowerReply);
-            obj.enqueueRead(obj.CMD_QUERY_WAVELENGTH, @obj.handleWavelengthReply);
-            obj.enqueueRead(obj.CMD_QUERY_MODELOCK,   @obj.handleModelockReply);
+            obj.enqueueRead(obj.CMD_QUERY_SHUTTER,          @obj.handleShutterReply);
+            %TODO: would it make sense to poll the secondary shutter too?
+            %obj.enqueueRead(obj.CMD_QUERY_SECONDSHUTTER),   @obj.handleShutterReply);
+            obj.enqueueRead(obj.CMD_QUERY_POWERSTATE,       @obj.handlePowerStateReply);
+            obj.enqueueRead(obj.CMD_QUERY_POWER,            @obj.handlePowerReply);
+            obj.enqueueRead(obj.CMD_QUERY_WAVELENGTH,       @obj.handleWavelengthReply);
+            obj.enqueueRead(obj.CMD_QUERY_MODELOCK,         @obj.handleModelockReply);
         end % pollSerial
 
 
