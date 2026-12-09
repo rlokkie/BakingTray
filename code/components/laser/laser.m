@@ -19,9 +19,7 @@ classdef (Abstract) laser < BakingTray.asyncSerial
 % Overhauled to handle async serial writes with serialport interface. Refactored.
 % Rob Campbell - SWC 2027
 
-%TODO FIX pollSerial(obj)
-
-
+%TODO pollSerial(obj) adjustments so that imaging can be done with either the primary or secondary shutter.
 
     properties
 
@@ -804,13 +802,18 @@ classdef (Abstract) laser < BakingTray.asyncSerial
             end
 
             try
+                %if obj.shutterState
                 obj.isShutterOpen;
+                %end
                 obj.isPoweredOn;
                 obj.readPower;
                 obj.readWavelength;
                 obj.isModeLocked;
-                %if obj.hasSecondaryShutter
-                %   obj.isSecondaryShutterOpen;
+                %check whether the shutter is open, and whether it should be open.
+                %if obj.hasSecondaryShutter & obj.openSecondaryShutter==true 
+                %    obj.isSecondaryShutterOpen;
+                %end
+
             catch
                 fprintf('laser.pollSerial failed to execute all laser status reads\n')
             end
