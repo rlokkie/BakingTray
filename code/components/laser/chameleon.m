@@ -150,14 +150,14 @@ classdef chameleon < laser & loghandler
                 obj.isLaserConnected=success;
                 return
             end
-            configureTerminator(obj.hC,"CR/LF")
+            configureTerminator(obj.hC,"CR/LF");
             obj.setupAsyncSerial % attach the terminator callback + init the command queue
 
             flush(obj.hC) % Just in case
             success = false;
             if ~isempty(obj.hC)
-                s1 = obj.sendAndReceiveSerial('ECHO=0');   % So we don't get back a copy of the command
-                s2 = obj.sendAndReceiveSerial('PROMPT=0'); % So we don't get the "CHAMELEON> " text after each command is sent
+                s1 = obj.sendAndReceiveSerial('ECHO=0',false);   % So we don't get back a copy of the command
+                s2 = obj.sendAndReceiveSerial('PROMPT=0',false); % So we don't get the "CHAMELEON> " text after each command is sent
                 s3 = obj.setWatchDogTimer(0); % Ensure laser does not turn off if there inactivity on the serial port
 
                 if s1==1 && s2==1 && s3==1
@@ -224,7 +224,7 @@ classdef chameleon < laser & loghandler
             faultInd = obj.readFaultState;
             % If there is no fault state we attempt to turn on the laser
             if length(faultInd)==1 && faultInd==0
-                success=obj.sendAndReceiveSerial('L=1');
+                success=obj.sendAndReceiveSerial('L=1',false);
             else
                 % Otherwise the laser is not turned on and the
                 % readFaultState method will automatically have printed
@@ -251,7 +251,7 @@ classdef chameleon < laser & loghandler
             obj.pausePolling
             c = onCleanup(@() obj.resumePolling);
 
-            success=obj.sendAndReceiveSerial('L=0');
+            success=obj.sendAndReceiveSerial('L=0',false);
             pause(0.25)
 
             obj.closeShutter; %Because it doesn't turn off the shutter automatically
@@ -345,7 +345,7 @@ classdef chameleon < laser & loghandler
             obj.pausePolling
             c = onCleanup(@() obj.resumePolling);
 
-            success=obj.sendAndReceiveSerial('SHUTTER=1');
+            success=obj.sendAndReceiveSerial('SHUTTER=1',false);
             pause(0.75) %Because it takes the laser about a second to register the change
             if success
                 obj.isLaserShutterOpen=true;
@@ -367,7 +367,7 @@ classdef chameleon < laser & loghandler
             obj.pausePolling
             c = onCleanup(@() obj.resumePolling);
 
-            success=obj.sendAndReceiveSerial('SHUTTER=0');
+            success=obj.sendAndReceiveSerial('SHUTTER=0',false);
             pause(0.75) %Because it takes the laser about a second to register the change
             if success
                 obj.isLaserShutterOpen=false;
@@ -389,7 +389,7 @@ classdef chameleon < laser & loghandler
                 shutterState=[];
                 return
             end
-            obj.handleShutterReply(reply,1);
+            obj.handleShutterReply(reply);
             shutterState=obj.isLaserShutterOpen;
         end % isShutterOpen
 
@@ -401,7 +401,7 @@ classdef chameleon < laser & loghandler
             obj.pausePolling
             c = onCleanup(@() obj.resumePolling);
 
-            success=obj.sendAndReceiveSerial('SFIXED=1');
+            success=obj.sendAndReceiveSerial('SFIXED=1',false);
             pause(0.75) %Because it takes the laser about a second to register the change
             if success
                 obj.isSecondaryLaserShutterOpen=true;
@@ -418,7 +418,7 @@ classdef chameleon < laser & loghandler
             obj.pausePolling
             c = onCleanup(@() obj.resumePolling);
 
-            success=obj.sendAndReceiveSerial('SFIXED=0');
+            success=obj.sendAndReceiveSerial('SFIXED=0',false);
             pause(0.75) %Because it takes the laser about a second to register the change
             if success
                 obj.isSecondaryLaserShutterOpen=false;
@@ -442,9 +442,10 @@ classdef chameleon < laser & loghandler
                 secondaryShutterState=[];
                 return
             end
-            obj.handleShutterReply(reply,2)
+            obj.handleSecondaryShutterReply(reply)
             secondaryShutterState=obj.isSecondaryLaserShutterOpen;
         end % isSecondaryShutterOpen
+        
         
         function handleShutterReply(obj,reply)
             % chameleon.handleShutterReply
@@ -456,12 +457,14 @@ classdef chameleon < laser & loghandler
             %
             % Inputs
             % reply - the raw reply string from the laser
-            if strcmp(reply, obj.CMD_QUERY_SHUTTER)
-                obj.isLaserShutterOpen = str2double(reply); %if open the command returns 1
-            elseif strcmp(reply, obj.CMD_QUERY_SECONDSHUTTER)
-                obj.isSecondaryLaserShutterOpen = str2double(reply);
-            end
+
+            obj.isLaserShutterOpen = str2double(reply); %if open the command returns 1
         end % handleShutterReply
+
+        function handleSecondaryShutterReply(obj,reply)
+
+            obj.isSecondaryLaserShutterOpen = str2double(reply);
+        end %handleSecondaryShutterReply
 
         function wavelength = readWavelength(obj)
             % chameleon.readWavelength
@@ -638,10 +641,10 @@ classdef chameleon < laser & loghandler
             c = onCleanup(@() obj.resumePolling);
 
             if value <= 0
-                [success,~] = obj.sendAndReceiveSerial('HB=0');
+                [success,~] = obj.sendAndReceiveSerial('HB=0',false);
                 return
             else
-                [success,~] = obj.sendAndReceiveSerial('HB=1');
+                [success,~] = obj.sendAndReceiveSerial('HB=1',false);
                 if ~success
                     return
                 end
@@ -669,7 +672,7 @@ classdef chameleon < laser & loghandler
             % Note: for detailed documentation see laser.readWavelengthDuringTuning
 
             obj.enqueueRead(obj.CMD_QUERY_WAVELENGTH, @obj.handleWavelengthReply);
-        end % readWavelengthDuringTuning
+        end % readWavelengthDuringTuninghandleShutter
 
 
         function pollSerial(obj)
@@ -680,7 +683,9 @@ classdef chameleon < laser & loghandler
             % and returns immediately, so the poller never spin-waits and hence never
             % pumps the event queue. Each reply is parsed by its handler in
             % asyncSerial.onSerialData.
-            %
+            % 
+            % would it make sense to poll the secondary shutter too?
+            % obj.enqueueRead(obj.CMD_QUERY_SECONDSHUTTER),   @obj.handleShutterReply);
             % Note: for detailed documentation see laser.pollSerial
 
             % Recover if a previous fire-and-forget read stalled without a reply.
@@ -693,12 +698,11 @@ classdef chameleon < laser & loghandler
             end
 
             obj.enqueueRead(obj.CMD_QUERY_SHUTTER,          @obj.handleShutterReply);
-            %TODO: would it make sense to poll the secondary shutter too?
-            %obj.enqueueRead(obj.CMD_QUERY_SECONDSHUTTER),   @obj.handleShutterReply);
             obj.enqueueRead(obj.CMD_QUERY_POWERSTATE,       @obj.handlePowerStateReply);
             obj.enqueueRead(obj.CMD_QUERY_POWER,            @obj.handlePowerReply);
             obj.enqueueRead(obj.CMD_QUERY_WAVELENGTH,       @obj.handleWavelengthReply);
             obj.enqueueRead(obj.CMD_QUERY_MODELOCK,         @obj.handleModelockReply);
+            obj.enqueueRead(obj.CMD_QUERY_SECONDSHUTTER,    @obj.handleSecondaryShutterReply);
         end % pollSerial
 
 

@@ -45,7 +45,7 @@ classdef (Abstract) laser < BakingTray.asyncSerial
                       % The beamName property is only necessary if there are multiple beams in the system. This property
                       % needs to be set via the component settings file as it will differ between rigs.
         hasSecondaryShutter=false %If true a laser with multiple output shutters (e.g. a Chameleon Discovery NX) 
-                                  % can be controlled separately.
+                                  % can be controlled separately can be set in components settings.
         % The following is used for optional Pockels cell control. An external device
         % may be connected to Pockels cell power to turn the mains power on and off
         % with the laser
@@ -797,23 +797,20 @@ classdef (Abstract) laser < BakingTray.asyncSerial
 
             % Skip if a command is holding the poller off, or the previous burst
             % hasn't drained yet (don't pile reads onto the queue).
+            % check whether the shutter is open, and whether it should be open.
+            % if obj.hasSecondaryShutter & obj.openSecondaryShutter==true 
+            %    obj.isSecondaryShutterOpen;
+            % end
             if obj.pollPauseDepth > 0 || obj.serialInFlight || ~isempty(obj.cmdQueue)
                 return
             end
 
             try
-                %if obj.shutterState
                 obj.isShutterOpen;
-                %end
                 obj.isPoweredOn;
                 obj.readPower;
                 obj.readWavelength;
                 obj.isModeLocked;
-                %check whether the shutter is open, and whether it should be open.
-                %if obj.hasSecondaryShutter & obj.openSecondaryShutter==true 
-                %    obj.isSecondaryShutterOpen;
-                %end
-
             catch
                 fprintf('laser.pollSerial failed to execute all laser status reads\n')
             end

@@ -77,8 +77,7 @@ classdef asyncSerial < handle
             id = obj.nextCmdId;
             obj.nextCmdId = obj.nextCmdId + 1;
             obj.cmdQueue{end+1} = struct('id',id, 'command',commandString, 'awaitReply',waitForReply, 'handler',[]);
-
-
+            
             % Send the next queued command
             if ~obj.pumpSerialQueue
                 % The transport is gone, so the command was never sent and nothing
@@ -207,7 +206,6 @@ classdef asyncSerial < handle
             end
         end % pumpSerialQueue
 
-
         function serialTransportFailed(obj,reason)
             % The serial transport has failed: the port object is gone, or the COM
             % port itself has disappeared. Only a reconnect can fix either, so drop
@@ -265,6 +263,7 @@ classdef asyncSerial < handle
             % spin-waiter in sendAndReceiveSerial. Then send the next command.
             try
                 if isempty(obj.hC) || ~isvalid(obj.hC) || obj.hC.NumBytesAvailable==0
+                    
                     return
                 end
                 line = readline(obj.hC);
@@ -286,7 +285,7 @@ classdef asyncSerial < handle
             obj.serialInFlight = false;
             obj.inFlightId = [];
             obj.inFlightHandler = [];
-            obj.inFlightCommand = '';
+            obj.inFlightCommand = ''; 
             obj.inFlightSince = NaT;
 
             if strlength(line)==0
@@ -301,7 +300,7 @@ classdef asyncSerial < handle
             % so the handler / waiter sees only the reply. This is a no-op for devices
             % that don't echo (their reply never contains the command as a substring).
             reply = strrep(char(line),command,'');
-
+            
             if isempty(handler)
                 obj.serialReplies(id) = reply; % sync path: hand to the waiter
             else
