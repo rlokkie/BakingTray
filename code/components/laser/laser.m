@@ -797,16 +797,18 @@ classdef (Abstract) laser < BakingTray.asyncSerial
 
             % Skip if a command is holding the poller off, or the previous burst
             % hasn't drained yet (don't pile reads onto the queue).
-            % check whether the shutter is open, and whether it should be open.
-            % if obj.hasSecondaryShutter & obj.openSecondaryShutter==true 
-            %    obj.isSecondaryShutterOpen;
-            % end
+            % check whether there is a second shutter available, and poll for both.
+
             if obj.pollPauseDepth > 0 || obj.serialInFlight || ~isempty(obj.cmdQueue)
                 return
             end
 
             try
-                obj.isShutterOpen;
+                if obj.hasSecondaryShutter
+                    obj.isShutterOpen || obj.isSecondaryShutterOpen;
+                else
+                    obj.isShutterOpen;
+                end
                 obj.isPoweredOn;
                 obj.readPower;
                 obj.readWavelength;
